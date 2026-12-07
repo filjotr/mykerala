@@ -1,0 +1,28 @@
+{
+  "name": "kerala-ulsavam-world",
+  "version": "1.0.0",
+  "description": "Browser-based 3D multiplayer virtual world themed around a traditional Kerala Ulsavam (Temple & Cultural Festival)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "kerala",
+    "ulsavam",
+    "threejs",
+    "multiplayer",
+    "socketio",
+    "webrtc",
+    "virtual-world"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "express": "^5.3.0",
+    "socket.io": "^4.8.4",
+    "three": "^0.187.0"
+  }
+}

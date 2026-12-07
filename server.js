@@ -1,0 +1,232 @@
+const path = require('path');
+const http = require('http');
+const express = require('express');
+const { Server } = require('socket.io');
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server, {
+  cors: {
+    origin: '*',
+    methods: ['GET', 'POST']
+  }
+});
+
+const PORT = process.env.PORT || 3000;
+const WORLD_BOUND_X = 160;
+const WORLD_BOUND_Z = 250;
+const PROXIMITY_RADIUS = 24;
+const MAX_CHAT_HISTORY = 30;
+
+// Serve static frontend files
+app.use(express.static(path.join(__dirname, 'public')));
+
+// Serve Three.js locally from node_modules so the app works reliably without external CDN dependencies
+app.use('/vendor/three', express.static(path.join(__dirname, 'node_modules', 'three', 'build')));
+
+// Healthcheck endpoint for Render / Railway / uptime monitors
+app.get('/health', (_req, res) => {
+  res.json({
+    status: 'ok',
+    game: 'Kerala Ulsavam Virtual World',
+    playersOnline: players.size,
+    uptimeSeconds: Math.floor(process.uptime())
+  });
+});
+
+// In-memory multiplayer state
+const players = new Map();
+const globalChatHistory = [];
+
+const VALID_OUTFITS = new Set(['mundu', 'saree', 'pattu', 'casual']);
+const VALID_SKIN_TONES = new Set(['#f3c6a5', '#e0a984', '#c6865c', '#8d5524', '#5c381c']);
+
+function clamp(val, min, max) {
+  return Math.max(min, Math.min(max, val));
+}
+
+function sanitizeText(str, maxLen) {
+  if (typeof str !== 'string') return '';
+  return str.replace(/[\r\n\t]+/g, ' ').trim().slice(0, maxLen);
+}
+
+function sanitizeColor(hex, fallback = '#d97706') {
+  if (typeof hex === 'string' && /^#[0-9a-fA-F]{6}$/.test(hex)) {
+    return hex;
+  }
+  return fallback;
+}
+
+function sanitizeAvatar(raw = {}) {
+  const outfit = VALID_OUTFITS.has(raw.outfit) ? raw.outfit : 'mundu';
+  const skinTone = VALID_SKIN_TONES.has(raw.skinTone) ? raw.skinTone : '#c6865c';
+  const accentColor = sanitizeColor(raw.accentColor, '#d97706');
+  return { outfit, skinTone, accentColor };
+}
+
+function distanceBetween(a, b) {
+  const dx = a.x - b.x;
+  const dz = a.z - b.z;
+  return Math.sqrt(dx * dx + dz * dz);
+}
+
+io.on('connection', (socket) => {
+  socket.on('player-join', (payload = {}) => {
+    const cleanName = sanitizeText(payload.name, 20) || `UlsavamGuest_${socket.id.slice(0, 4)}`;
+    const avatar = sanitizeAvatar(payload.avatar);
+
+    // Spawn near the Southern Welcome Plaza facing the Gopuram & festival ground
+    const spawnX = (Math.random() - 0.5) * 10;
+    const spawnZ = 24 + (Math.random() - 0.5) * 5;
+
+    const playerState = {
+      id: socket.id,
+      name: cleanName,
+      avatar,
+      x: Number(spawnX.toFixed(2)),
+      y: 0,
+      z: Number(spawnZ.toFixed(2)),
+      rotY: Math.PI,
+      anim: 'idle',
+      speaking: false,
+      joinedAt: Date.now()
+    };
+
+    players.set(socket.id, playerState);
+
+    socket.emit('init-state', {
+      selfId: socket.id,
+      players: Array.from(players.values()),
+      chatHistory: globalChatHistory,
+      config: {
+        worldBoundX: WORLD_BOUND_X,
+        worldBoundZ: WORLD_BOUND_Z,
+        proximityRadius: PROXIMITY_RADIUS
+      }
+    });
+
+    socket.broadcast.emit('player-joined', playerState);
+
+    const joinNotice = {
+      id: `sys-${Date.now()}-${socket.id.slice(0, 4)}`,
+      senderId: 'system',
+      senderName: 'Ulsavam',
+      channel: 'system',
+      text: `${cleanName} entered the Ulsavam grounds!`,
+      timestamp: Date.now()
+    };
+    io.emit('chat-message', joinNotice);
+  });
+
+  socket.on('player-move', (data = {}) => {
+    const player = players.get(socket.id);
+    if (!player) return;
+
+    const x = Number.isFinite(data.x) ? clamp(data.x, -WORLD_BOUND_X, WORLD_BOUND_X) : player.x;
+    const y = Number.isFinite(data.y) ? clamp(data.y, 0, 10) : player.y;
+    const z = Number.isFinite(data.z) ? clamp(data.z, -WORLD_BOUND_Z, WORLD_BOUND_Z) : player.z;
+    const rotY = Number.isFinite(data.rotY) ? data.rotY : player.rotY;
+    const anim = ['idle', 'walk', 'run', 'wave', 'jump'].includes(data.anim) ? data.anim : 'idle';
+
+    player.x = x;
+    player.y = y;
+    player.z = z;
+    player.rotY = rotY;
+    player.anim = anim;
+
+    socket.broadcast.emit('player-moved', {
+      id: socket.id,
+      x,
+      y,
+      z,
+      rotY,
+      anim
+    });
+  });
+
+  socket.on('player-emote', (data = {}) => {
+    const player = players.get(socket.id);
+    if (!player) return;
+    const emote = ['wave', 'cheer', 'namaste'].includes(data.emote) ? data.emote : 'wave';
+    io.emit('player-emoted', { id: socket.id, emote });
+  });
+
+  socket.on('chat-message', (data = {}) => {
+    const player = players.get(socket.id);
+    if (!player) return;
+
+    const text = sanitizeText(data.text, 220);
+    if (!text) return;
+
+    const channel = data.channel === 'proximity' ? 'proximity' : 'global';
+    const messagePayload = {
+      id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      senderId: socket.id,
+      senderName: player.name,
+      channel,
+      text,
+      timestamp: Date.now()
+    };
+
+    if (channel === 'global') {
+      globalChatHistory.push(messagePayload);
+      if (globalChatHistory.length > MAX_CHAT_HISTORY) {
+        globalChatHistory.shift();
+      }
+      io.emit('chat-message', messagePayload);
+    } else {
+      // Deliver only to players within PROXIMITY_RADIUS
+      for (const [targetId, targetPlayer] of players.entries()) {
+        if (targetId === socket.id || distanceBetween(player, targetPlayer) <= PROXIMITY_RADIUS) {
+          io.to(targetId).emit('chat-message', messagePayload);
+        }
+      }
+    }
+  });
+
+  // WebRTC Proximity Voice Chat Signaling
+  socket.on('voice-state', (data = {}) => {
+    const player = players.get(socket.id);
+    if (!player) return;
+    player.speaking = Boolean(data.speaking);
+    socket.broadcast.emit('player-voice-state', {
+      id: socket.id,
+      speaking: player.speaking
+    });
+  });
+
+  socket.on('webrtc-offer', ({ targetId, offer } = {}) => {
+    if (!targetId || !offer || !players.has(targetId)) return;
+    io.to(targetId).emit('webrtc-offer', { fromId: socket.id, offer });
+  });
+
+  socket.on('webrtc-answer', ({ targetId, answer } = {}) => {
+    if (!targetId || !answer || !players.has(targetId)) return;
+    io.to(targetId).emit('webrtc-answer', { fromId: socket.id, answer });
+  });
+
+  socket.on('webrtc-ice-candidate', ({ targetId, candidate } = {}) => {
+    if (!targetId || !candidate || !players.has(targetId)) return;
+    io.to(targetId).emit('webrtc-ice-candidate', { fromId: socket.id, candidate });
+  });
+
+  socket.on('disconnect', () => {
+    const player = players.get(socket.id);
+    if (player) {
+      players.delete(socket.id);
+      io.emit('player-left', { id: socket.id });
+      io.emit('chat-message', {
+        id: `sys-${Date.now()}-${socket.id.slice(0, 4)}`,
+        senderId: 'system',
+        senderName: 'Ulsavam',
+        channel: 'system',
+        text: `${player.name} left the festival.`,
+        timestamp: Date.now()
+      });
+    }
+  });
+});
+
+server.listen(PORT, () => {
+  console.log(`Kerala Ulsavam server running on http://localhost:${PORT}`);
+});

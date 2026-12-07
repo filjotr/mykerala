@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Kerala Ulsavam — 3D Multiplayer Temple Festival</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/vendor/three/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- 3D Game World Canvas -->
+  <div id="game-container"></div>
+
+  <!-- Projected 2D Name Tags, Speaking Indicators & Floating Chat Bubbles -->
+  <div id="world-labels"></div>
+
+  <!-- Top HUD Bar -->
+  <header id="hud-top" class="hidden">
+    <div class="hud-left">
+      <div class="festival-badge">
+        <span class="lamp-icon" aria-hidden="true">🪔</span>
+        <div>
+          <div class="festival-title">KERALA ULSAVAM</div>
+          <div class="festival-sub">
+            <span id="zone-indicator">Welcome Plaza</span> ·
+            <span id="online-count">1</span> online
+          </div>
+        </div>
+      </div>
+      <div class="controls-hint desktop-only">
+        <span><kbd>WASD</kbd>/<kbd>Arrows</kbd> Move</span>
+        <span><kbd>Mouse Drag</kbd>/<kbd>L</kbd> 360° Look</span>
+        <span><kbd>M</kbd> Kerala Map</span>
+        <span><kbd>Shift</kbd> Fast Sprint</span>
+        <span><kbd>V</kbd> Talk</span>
+        <span><kbd>Enter</kbd> Chat</span>
+      </div>
+    </div>
+
+    <div class="hud-right">
+      <div class="toolbar-group">
+        <button id="btn-audio-toggle" class="hud-btn active" title="Toggle Chenda Melam Audio">
+          <span class="btn-icon">🥁</span>
+          <span class="btn-label" id="audio-btn-label">Melam On</span>
+        </button>
+        <input id="audio-volume" type="range" min="0" max="100" value="68" title="Melam Volume" aria-label="Melam Volume" />
+      </div>
+
+      <div class="toolbar-group">
+        <button id="btn-voice-enable" class="hud-btn" title="Enable Proximity Voice Chat (WebRTC)">
+          <span class="btn-icon">🎙️</span>
+          <span class="btn-label" id="voice-enable-label">Join Voice</span>
+        </button>
+        <button id="btn-ptt" class="hud-btn ptt-btn hidden" title="Hold V or Press to Talk to Nearby Players">
+          <span class="btn-icon">🗣️</span>
+          <span class="btn-label" id="ptt-label">Hold to Talk (V)</span>
+        </button>
+      </div>
+
+      <div class="toolbar-group emotes-group">
+        <button class="hud-btn emote-btn" data-emote="namaste" title="Namaste (1)">🙏</button>
+        <button class="hud-btn emote-btn" data-emote="wave" title="Wave (2)">👋</button>
+        <button class="hud-btn emote-btn" data-emote="cheer" title="Cheer (3)">🎉</button>
+        <button id="btn-camera-mode" class="hud-btn active" title="Switch Camera View (Eye View / 3D Follow / 2.5D Isometric)">👁️ <span class="btn-label" id="cam-label">Eye</span></button>
+        <button id="btn-pointer-lock" class="hud-btn desktop-only" title="Toggle Free Mouse Look (L)">🎯 <span class="btn-label" id="lock-label">Free Look</span></button>
+        <button id="btn-sky-mode" class="hud-btn" title="Switch Day / Night & Stars Cycle (T)"><span id="sky-icon">🌓</span> <span class="btn-label" id="sky-label">Auto Sky</span></button>
+        <button id="btn-gfx-quality" class="hud-btn active" title="Toggle Graphics Quality (High / Balanced)">✨ <span class="btn-label" id="gfx-label">High GFX</span></button>
+        <button id="btn-kerala-map" class="hud-btn" title="Open Full Kerala 14-District Map (M)">🗺️ <span class="btn-label">Kerala Map</span></button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Live Corner Kerala Minimap -->
+  <div id="minimap-widget" class="minimap-widget hidden" title="Click to open Full Kerala Map & Fast Travel (M)">
+    <canvas id="kerala-minimap-canvas" width="110" height="220"></canvas>
+    <div class="minimap-caption">KERALA · Press M</div>
+  </div>
+
+  <!-- Full Kerala 14-District Interactive Map & Fast-Travel Modal -->
+  <div id="kerala-map-modal" class="map-modal hidden" role="dialog" aria-label="Full Kerala Interactive Map">
+    <div class="map-modal-card">
+      <div class="map-modal-header">
+        <div>
+          <h2>🗺️ Full Kerala Map — 14 Districts</h2>
+          <p>Click any district or anywhere on the Kerala map to fast-travel there instantly.</p>
+        </div>
+        <button id="btn-close-map" class="ad-close" aria-label="Close Map">×</button>
+      </div>
+      <div class="map-modal-body">
+        <div class="fullmap-canvas-wrap">
+          <canvas id="kerala-fullmap-canvas" width="340" height="680"></canvas>
+        </div>
+        <div id="kerala-district-list" class="district-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Subtle Eye-View Center Reticle -->
+  <div id="crosshair" class="hidden" aria-hidden="true"></div>
+
+  <!-- HTML Overlay Ad / Sponsor Banner Slot (Monetization Ready) -->
+  <!--
+    MONETIZATION SLOT: Replace the inner .ad-placeholder content below with your
+    Google AdSense <ins class="adsbygoogle"> unit or custom sponsor HTML/script.
+  -->
+  <aside id="ad-banner-slot" class="ad-banner hidden" aria-label="Festival Sponsor Banner">
+    <div class="ad-slot-inner" id="ad-slot-content">
+      <span class="ad-badge">SPONSOR</span>
+      <div class="ad-copy">
+        <strong>Your Brand at Kerala Ulsavam</strong>
+        <span>728×90 / 320×50 HTML Ad Slot · Drop AdSense or custom sponsor script in <code>public/js/ads-config.js</code></span>
+      </div>
+      <a id="ad-cta-link" href="#sponsor" class="ad-cta">Sponsor Info</a>
+    </div>
+    <button id="btn-close-ad" class="ad-close" title="Minimize Sponsor Banner" aria-label="Minimize Sponsor Banner">×</button>
+  </aside>
+
+  <!-- Live Global & Proximity Text Chat Panel -->
+  <section id="chat-panel" class="hidden" aria-label="Festival Chat">
+    <div class="chat-header">
+      <div class="chat-tabs">
+        <button class="chat-tab active" data-channel="global">🌐 Global</button>
+        <button class="chat-tab" data-channel="proximity">📍 Nearby <span id="nearby-count">(0)</span></button>
+      </div>
+      <button id="btn-toggle-chat" class="chat-collapse" title="Minimize Chat">−</button>
+    </div>
+    <div id="chat-messages" class="chat-messages"></div>
+    <form id="chat-form" class="chat-form">
+      <input
+        id="chat-input"
+        type="text"
+        maxlength="220"
+        placeholder="Say something to everyone..."
+        autocomplete="off"
+      />
+      <button type="submit" class="chat-send">Send</button>
+    </form>
+  </section>
+
+  <!-- Mobile / Touch Virtual Joystick & Action Buttons -->
+  <div id="touch-controls" class="hidden">
+    <div id="joystick-base" class="joystick-base">
+      <div id="joystick-knob" class="joystick-knob"></div>
+    </div>
+    <div class="touch-actions">
+      <button id="touch-jump" class="touch-action-btn">Jump</button>
+      <button id="touch-ptt" class="touch-action-btn hidden">Hold Talk</button>
+    </div>
+  </div>
+
+  <!-- Lobby / Avatar Customization Modal -->
+  <div id="lobby-overlay">
+    <div class="lobby-card">
+      <div class="kasavu-strip"></div>
+      <div class="lobby-header">
+        <div class="lobby-emblem">🐘 🪔 🥁</div>
+        <h1>Kerala Ulsavam</h1>
+        <p>Step into a glowing 3D temple festival world — walk beneath serial lights, hear live Chenda Melam, meet friends &amp; talk nearby.</p>
+      </div>
+
+      <form id="lobby-form" class="lobby-form">
+        <div class="form-group">
+          <label for="player-name-input">Display Name</label>
+          <input
+            id="player-name-input"
+            type="text"
+            maxlength="20"
+            placeholder="e.g., Arjun, Meera, ThrissurFan"
+            required
+          />
+        </div>
+
+        <div class="form-group">
+          <label>Choose Traditional or Casual Attire</label>
+          <div class="outfit-grid" id="outfit-selector">
+            <button type="button" class="outfit-card selected" data-outfit="mundu">
+              <span class="outfit-emoji">🥋</span>
+              <span class="outfit-name">Kasavu Mundu</span>
+              <span class="outfit-desc">White &amp; gold border mundu + shirt</span>
+            </button>
+            <button type="button" class="outfit-card" data-outfit="saree">
+              <span class="outfit-emoji">👘</span>
+              <span class="outfit-name">Kerala Set Saree</span>
+              <span class="outfit-desc">Cream kasavu saree &amp; festive blouse</span>
+            </button>
+            <button type="button" class="outfit-card" data-outfit="pattu">
+              <span class="outfit-emoji">✨</span>
+              <span class="outfit-name">Pattu Festive</span>
+              <span class="outfit-desc">Vibrant silk &amp; gold zari trim</span>
+            </button>
+            <button type="button" class="outfit-card" data-outfit="casual">
+              <span class="outfit-emoji">👕</span>
+              <span class="outfit-name">Casual Wear</span>
+              <span class="outfit-desc">Relaxed tee &amp; festival trousers</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="customization-row">
+          <div class="form-group">
+            <label>Accent / Shirt / Blouse Color</label>
+            <div class="swatch-row" id="accent-swatches">
+              <button type="button" class="swatch selected" data-color="#d97706" style="background:#d97706" title="Marigold Gold"></button>
+              <button type="button" class="swatch" data-color="#b91c1c" style="background:#b91c1c" title="Temple Crimson"></button>
+              <button type="button" class="swatch" data-color="#0f766e" style="background:#0f766e" title="Peacock Teal"></button>
+              <button type="button" class="swatch" data-color="#6d28d9" style="background:#6d28d9" title="Royal Silk Purple"></button>
+              <button type="button" class="swatch" data-color="#15803d" style="background:#15803d" title="Palm Emerald"></button>
+              <button type="button" class="swatch" data-color="#be185d" style="background:#be185d" title="Lotus Pink"></button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Skin Tone</label>
+            <div class="swatch-row" id="skin-swatches">
+              <button type="button" class="swatch" data-skin="#f3c6a5" style="background:#f3c6a5" title="Light"></button>
+              <button type="button" class="swatch" data-skin="#e0a984" style="background:#e0a984" title="Medium Light"></button>
+              <button type="button" class="swatch selected" data-skin="#c6865c" style="background:#c6865c" title="Medium"></button>
+              <button type="button" class="swatch" data-skin="#8d5524" style="background:#8d5524" title="Deep Tan"></button>
+              <button type="button" class="swatch" data-skin="#5c381c" style="background:#5c381c" title="Rich Brown"></button>
+            </div>
+          </div>
+        </div>
+
+        <label class="checkbox-row">
+          <input id="lobby-audio-opt" type="checkbox" checked />
+          <span>Play ambient Chenda Melam festival rhythm on entry</span>
+        </label>
+
+        <button type="submit" id="join-btn" class="join-btn">
+          Enter Ulsavam Grounds 🪔
+        </button>
+      </form>
+      <div class="kasavu-strip"></div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>
