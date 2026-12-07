@@ -1,4 +1,5 @@
 const path = require('path');
+const os = require('os');
 const http = require('http');
 const express = require('express');
 const { Server } = require('socket.io');
@@ -227,6 +228,14 @@ io.on('connection', (socket) => {
   });
 });
 
-server.listen(PORT, () => {
+server.listen(PORT, '0.0.0.0', () => {
   console.log(`Kerala Ulsavam server running on http://localhost:${PORT}`);
+  const nets = os.networkInterfaces();
+  for (const name of Object.keys(nets)) {
+    for (const net of nets[name] || []) {
+      if (net.family === 'IPv4' && !net.internal) {
+        console.log(`Mobile / LAN access: http://${net.address}:${PORT}`);
+      }
+    }
+  }
 });

@@ -74,6 +74,7 @@ const skyIcon = document.getElementById('sky-icon');
 const skyLabel = document.getElementById('sky-label');
 const btnGfxQuality = document.getElementById('btn-gfx-quality');
 const gfxLabel = document.getElementById('gfx-label');
+const btnTouchToggle = document.getElementById('btn-touch-toggle');
 const crosshair = document.getElementById('crosshair');
 
 const chatPanel = document.getElementById('chat-panel');
@@ -91,8 +92,10 @@ const minimapWidget = document.getElementById('minimap-widget');
 const touchControls = document.getElementById('touch-controls');
 const joystickBase = document.getElementById('joystick-base');
 const joystickKnob = document.getElementById('joystick-knob');
+const touchSprintBtn = document.getElementById('touch-sprint');
 const touchJumpBtn = document.getElementById('touch-jump');
 const touchPttBtn = document.getElementById('touch-ptt');
+let touchSprintActive = false;
 
 // ------------------------------------------------------------
 // 1. Initialize Three.js Scene Immediately (Background Preview)
@@ -109,9 +112,10 @@ function initScene() {
   camera.position.set(0, 14, 34);
   camera.lookAt(0, 2, -6);
 
-  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  const isTouchCapable = 'ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth <= 900;
+  renderer = new THREE.WebGLRenderer({ antialias: !isTouchCapable, powerPreference: 'high-performance' });
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, isTouchCapable ? 1.5 : 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -180,8 +184,18 @@ function setupLobbyUI() {
     applyCameraModeUI();
     setupAdBanner();
 
-    if ('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth <= 768) {
+    const isMobile =
+      'ontouchstart' in window ||
+      navigator.maxTouchPoints > 0 ||
+      window.matchMedia('(pointer: coarse)').matches ||
+      window.innerWidth <= 900;
+
+    if (isMobile) {
       touchControls.classList.remove('hidden');
+      btnTouchToggle.classList.add('active');
+      // Collapse chat initially on mobile so the 3D screen & joystick stay clear
+      chatPanel.classList.add('collapsed');
+      btnToggleChat.textContent = '+';
     }
 
     isJoined = true;
@@ -561,6 +575,10 @@ function setupControlsAndHUD() {
   btnPointerLock.addEventListener('click', togglePointerLock);
   btnSkyMode.addEventListener('click', cycleSkyMode);
   btnGfxQuality.addEventListener('click', toggleGraphicsQuality);
+  btnTouchToggle.addEventListener('click', () => {
+    const isHidden = touchControls.classList.toggle('hidden');
+    btnTouchToggle.classList.toggle('active', !isHidden);
+  });
   setup360MouseLook();
 
   // Emotes
@@ -612,7 +630,7 @@ function triggerSelfEmote(emote) {
 
 function setupTouchJoystick() {
   let activeTouchId = null;
-  const maxRadius = 38;
+  const maxRadius = 42;
 
   const updateStick = (clientX, clientY) => {
     const rect = joystickBase.getBoundingClientRect();
@@ -639,10 +657,11 @@ function setupTouchJoystick() {
 
   joystickBase.addEventListener('touchstart', (e) => {
     e.preventDefault();
+    e.stopPropagation();
     const t = e.changedTouches[0];
     activeTouchId = t.identifier;
     updateStick(t.clientX, t.clientY);
-  });
+  }, { passive: false });
 
   window.addEventListener('touchmove', (e) => {
     if (activeTouchId === null) return;
@@ -652,24 +671,33 @@ function setupTouchJoystick() {
         break;
       }
     }
-  });
+  }, { passive: true });
 
-  window.addEventListener('touchend', (e) => {
+  const endJoystickTouch = (e) => {
     for (const t of e.changedTouches) {
       if (t.identifier === activeTouchId) {
         resetStick();
         break;
       }
     }
+  };
+  window.addEventListener('touchend', endJoystickTouch);
+  window.addEventListener('touchcancel', endJoystickTouch);
+
+  touchSprintBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    touchSprintActive = !touchSprintActive;
+    touchSprintBtn.classList.toggle('active', touchSprintActive);
   });
 
   touchJumpBtn.addEventListener('touchstart', (e) => {
     e.preventDefault();
+    e.stopPropagation();
     if (selfPlayer && selfPlayer.onGround) {
-      selfPlayer.vy = 7.4;
+      selfPlayer.vy = 7.8;
       selfPlayer.onGround = false;
     }
-  });
+  }, { passive: false });
 }
 
 function appendChatMessage(msg) {
@@ -775,8 +803,13 @@ function updateLocalPlayer(delta, nowMs) {
   if (keys.has('KeyS') || keys.has('ArrowDown')) inputZ += 1;
 
   const mag = Math.hypot(inputX, inputZ);
+  const joystickMag = Math.hypot(joystickVec.x, joystickVec.y);
   const hasInput = mag > 0.08;
-  const isRunning = keys.has('ShiftLeft') || keys.has('ShiftRight');
+  const isRunning =
+    keys.has('ShiftLeft') ||
+    keys.has('ShiftRight') ||
+    touchSprintActive ||
+    joystickMag >= 0.72;
 
   let targetVx = 0;
   let targetVz = 0;
@@ -1042,37 +1075,41 @@ function setup360MouseLook() {
     orbitDistance = Math.max(3.5, Math.min(24, orbitDistance + e.deltaY * 0.01));
   }, { passive: true });
 
-  // Touch swipe 360° look on canvas (for mobile/tablet)
+  // Touch swipe 360° look on canvas (for mobile/tablet simultaneous with joystick)
   canvas.addEventListener('touchstart', (e) => {
     if (!isJoined || lookTouchId !== null) return;
+    e.preventDefault();
     const t = e.changedTouches[0];
     lookTouchId = t.identifier;
     lastPointerX = t.clientX;
     lastPointerY = t.clientY;
-  }, { passive: true });
+  }, { passive: false });
 
   canvas.addEventListener('touchmove', (e) => {
     if (!isJoined || lookTouchId === null) return;
+    e.preventDefault();
     for (const t of e.changedTouches) {
       if (t.identifier === lookTouchId) {
         const dx = t.clientX - lastPointerX;
         const dy = t.clientY - lastPointerY;
         lastPointerX = t.clientX;
         lastPointerY = t.clientY;
-        applyLookDelta(dx * 1.4, dy * 1.4);
+        applyLookDelta(dx * 1.45, dy * 1.45);
         break;
       }
     }
-  }, { passive: true });
+  }, { passive: false });
 
-  canvas.addEventListener('touchend', (e) => {
+  const endLookTouch = (e) => {
     for (const t of e.changedTouches) {
       if (t.identifier === lookTouchId) {
         lookTouchId = null;
         break;
       }
     }
-  });
+  };
+  canvas.addEventListener('touchend', endLookTouch);
+  canvas.addEventListener('touchcancel', endLookTouch);
 }
 
 function lerpAngle(a, b, t) {
