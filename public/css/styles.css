@@ -990,26 +990,355 @@ kbd {
   transform: scale(0.98);
 }
 
-@media (max-width: 900px) {
+.lobby-card-compact {
+  max-width: 420px;
+}
+
+.lobby-ml {
+  color: #facc15 !important;
+  font-weight: 600;
+}
+
+/* Floating Wardrobe Button (Always Visible) */
+.wardrobe-fab {
+  position: fixed;
+  top: 76px;
+  left: 12px;
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 999px;
+  border: 1.5px solid #facc15;
+  background: linear-gradient(135deg, rgba(46, 23, 14, 0.94), rgba(24, 12, 8, 0.94));
+  color: #fde68a;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  transition: transform 0.14s ease, box-shadow 0.15s ease;
+}
+
+.wardrobe-fab:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 28px rgba(250, 204, 21, 0.25);
+}
+
+.wardrobe-fab.active {
+  background: linear-gradient(135deg, #facc15, #d97706);
+  color: #1f0e05;
+}
+
+.hanger-icon {
+  font-size: 16px;
+}
+
+/* Roblox-Style In-Game Wardrobe Drawer */
+.wardrobe-drawer {
+  position: fixed;
+  top: 74px;
+  right: 12px;
+  bottom: 70px;
+  width: 345px;
+  max-width: calc(100vw - 24px);
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  background: rgba(24, 13, 10, 0.94);
+  border: 1.5px solid rgba(250, 204, 21, 0.45);
+  border-radius: 18px;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.72);
+  overflow: hidden;
+}
+
+.wardrobe-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 11px 14px;
+  border-bottom: 1px solid rgba(250, 204, 21, 0.2);
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.wardrobe-header h2 {
+  font-size: 15.5px;
+  color: #facc15;
+  font-weight: 800;
+}
+
+.wardrobe-sub {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.wardrobe-tabs {
+  display: flex;
+  overflow-x: auto;
+  gap: 4px;
+  padding: 7px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  scrollbar-width: none;
+}
+
+.wardrobe-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.wardrobe-tab {
+  flex-shrink: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.wardrobe-tab.active {
+  background: rgba(250, 204, 21, 0.2);
+  border-color: #facc15;
+  color: #fef08a;
+}
+
+.wardrobe-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wardrobe-section-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #facc15;
+  letter-spacing: 0.03em;
+}
+
+.wardrobe-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.wardrobe-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 9px 10px;
+  min-height: 54px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--cream);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.wardrobe-card:hover {
+  border-color: rgba(250, 204, 21, 0.6);
+  background: rgba(250, 204, 21, 0.1);
+}
+
+.wardrobe-card.selected {
+  border-color: #facc15;
+  background: rgba(250, 204, 21, 0.22);
+  box-shadow: 0 0 0 1px #facc15;
+}
+
+.w-icon {
+  font-size: 17px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.w-en {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.w-ml {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.skin-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  margin-bottom: 2px;
+}
+
+.color-block {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.wardrobe-swatch-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.w-swatch {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  cursor: pointer;
+}
+
+.w-swatch.selected {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px #facc15;
+  transform: scale(1.1);
+}
+
+.color-wheel-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 11px;
+  font-weight: 700;
+  color: #fde68a;
+  cursor: pointer;
+}
+
+.color-wheel-pill input[type="color"] {
+  width: 22px;
+  height: 22px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+}
+
+.wardrobe-toast {
+  text-align: center;
+  padding: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #86efac;
+  background: rgba(21, 128, 61, 0.25);
+  border-top: 1px solid rgba(34, 197, 94, 0.35);
+}
+
+.wardrobe-footer {
+  display: flex;
+  gap: 6px;
+  padding: 9px 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.w-action-btn {
+  flex: 1;
+  padding: 8px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--cream);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.w-action-btn.primary {
+  background: linear-gradient(135deg, #facc15, #d97706);
+  color: #1f0e05;
+  border-color: #fde047;
+}
+
+/* Mobile Landscape Orientation Prompt */
+.landscape-prompt {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(14, 7, 5, 0.94);
+  backdrop-filter: blur(10px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.landscape-card {
+  max-width: 360px;
+  padding: 22px;
+  border-radius: 18px;
+  background: #22120b;
+  border: 1.5px solid #facc15;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.landscape-icon {
+  font-size: 38px;
+}
+
+.landscape-card h2 {
+  font-size: 18px;
+  color: #facc15;
+}
+
+.landscape-card p {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.landscape-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* Mobile & Landscape Play Optimization */
+@media (max-width: 960px), (pointer: coarse) and (orientation: landscape) {
   .desktop-only {
     display: none;
   }
 
   #hud-top {
-    top: 8px;
+    top: 6px;
     left: 8px;
     right: 8px;
-    flex-direction: column;
-    gap: 6px;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
   }
 
-  .hud-left,
+  .hud-left {
+    width: auto;
+    flex-shrink: 0;
+  }
+
   .hud-right {
-    width: 100%;
+    flex: 1;
+    justify-content: flex-end;
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
-    gap: 6px;
+    gap: 5px;
   }
 
   .hud-right::-webkit-scrollbar {
@@ -1017,27 +1346,72 @@ kbd {
   }
 
   .festival-badge {
-    padding: 6px 10px;
-    flex-shrink: 0;
+    padding: 5px 9px;
   }
 
-  .customization-row {
-    grid-template-columns: 1fr;
+  .festival-title {
+    font-size: 11.5px;
+  }
+
+  .wardrobe-fab {
+    top: 56px;
+    left: 8px;
+    padding: 7px 11px;
+    font-size: 12px;
+  }
+
+  .minimap-widget {
+    top: 56px;
+    right: 8px;
+    transform: scale(0.7);
+    transform-origin: top right;
+  }
+
+  .wardrobe-drawer {
+    top: 52px;
+    bottom: 8px;
+    right: 8px;
+    width: min(320px, 46vw);
+  }
+
+  .joystick-base {
+    width: 98px;
+    height: 98px;
+    bottom: 14px;
+    left: 14px;
+  }
+
+  .joystick-knob {
+    width: 42px;
+    height: 42px;
+  }
+
+  .touch-actions {
+    bottom: 14px;
+    right: 14px;
+    flex-direction: row;
+    gap: 8px;
+  }
+
+  .touch-action-btn {
+    min-width: 68px;
+    padding: 11px 13px;
+    font-size: 12px;
   }
 
   #chat-panel {
-    bottom: 158px;
+    bottom: 122px;
     left: 10px;
-    width: min(320px, calc(100vw - 20px));
+    width: 260px;
   }
 
   #chat-panel.collapsed {
     width: auto;
-    bottom: 156px;
+    bottom: 120px;
   }
 
   .chat-messages {
-    height: 110px;
+    height: 95px;
   }
 
   .ad-banner {

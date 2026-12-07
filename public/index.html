@@ -35,9 +35,10 @@
       </div>
       <div class="controls-hint desktop-only">
         <span><kbd>WASD</kbd>/<kbd>Arrows</kbd> Move</span>
-        <span><kbd>Mouse Drag</kbd>/<kbd>L</kbd> 360° Look</span>
+        <span><kbd>Drag</kbd>/<kbd>L</kbd> 360° Look</span>
+        <span><kbd>C</kbd> Wardrobe</span>
         <span><kbd>M</kbd> Kerala Map</span>
-        <span><kbd>Shift</kbd> Fast Sprint</span>
+        <span><kbd>1–6</kbd> Emotes</span>
         <span><kbd>V</kbd> Talk</span>
         <span><kbd>Enter</kbd> Chat</span>
       </div>
@@ -66,8 +67,9 @@
       <div class="toolbar-group emotes-group">
         <button class="hud-btn emote-btn" data-emote="namaste" title="Namaste (1)">🙏</button>
         <button class="hud-btn emote-btn" data-emote="wave" title="Wave (2)">👋</button>
-        <button class="hud-btn emote-btn" data-emote="cheer" title="Cheer (3)">🎉</button>
-        <button id="btn-camera-mode" class="hud-btn active" title="Switch Camera View (Eye View / 3D Follow / 2.5D Isometric)">👁️ <span class="btn-label" id="cam-label">Eye</span></button>
+        <button class="hud-btn emote-btn" data-emote="chenda" title="Chenda Drum (3)">🥁</button>
+        <button class="hud-btn emote-btn" data-emote="thiruvathira" title="Thiruvathira (4)">💃</button>
+        <button id="btn-camera-mode" class="hud-btn active" title="Switch Camera View (K)">👁️ <span class="btn-label" id="cam-label">Eye</span></button>
         <button id="btn-pointer-lock" class="hud-btn desktop-only" title="Toggle Free Mouse Look (L)">🎯 <span class="btn-label" id="lock-label">Free Look</span></button>
         <button id="btn-sky-mode" class="hud-btn" title="Switch Day / Night & Stars Cycle (T)"><span id="sky-icon">🌓</span> <span class="btn-label" id="sky-label">Auto Sky</span></button>
         <button id="btn-gfx-quality" class="hud-btn active" title="Toggle Graphics Quality (High / Balanced)">✨ <span class="btn-label" id="gfx-label">High GFX</span></button>
@@ -156,82 +158,80 @@
     </div>
   </div>
 
-  <!-- Lobby / Avatar Customization Modal -->
+  <!-- Always-Visible Floating Wardrobe Button (Hanger Icon, Shortcut: C) -->
+  <button id="btn-wardrobe" class="wardrobe-fab hidden" title="Open Kerala Wardrobe / വേഷം (C)">
+    <span class="hanger-icon" aria-hidden="true">🧥</span>
+    <span class="wardrobe-fab-text">Wardrobe · വേഷം</span>
+  </button>
+
+  <!-- Roblox-Style In-Game Wardrobe Drawer -->
+  <aside id="wardrobe-drawer" class="wardrobe-drawer hidden" aria-label="Kerala Wardrobe Avatar Editor">
+    <div class="wardrobe-header">
+      <div>
+        <h2>🧥 Ulsavam Wardrobe</h2>
+        <span class="wardrobe-sub">വേഷം മാറാം · Live 3D Preview</span>
+      </div>
+      <button id="btn-close-wardrobe" class="ad-close" aria-label="Close Wardrobe">×</button>
+    </div>
+
+    <div id="wardrobe-tabs" class="wardrobe-tabs">
+      <button type="button" class="wardrobe-tab active" data-tab="outfit">Outfit</button>
+      <button type="button" class="wardrobe-tab" data-tab="colors">Colors</button>
+      <button type="button" class="wardrobe-tab" data-tab="skin">Skin</button>
+      <button type="button" class="wardrobe-tab" data-tab="hair">Hair</button>
+      <button type="button" class="wardrobe-tab" data-tab="accessories">Accessories</button>
+      <button type="button" class="wardrobe-tab" data-tab="emotes">Emotes</button>
+    </div>
+
+    <div id="wardrobe-body" class="wardrobe-body"></div>
+
+    <div id="wardrobe-toast" class="wardrobe-toast hidden"></div>
+
+    <div class="wardrobe-footer">
+      <button type="button" id="btn-wardrobe-save" class="w-action-btn primary">💾 Save · സേവ്</button>
+      <button type="button" id="btn-wardrobe-random" class="w-action-btn">🎲 Randomize</button>
+      <button type="button" id="btn-wardrobe-reset" class="w-action-btn">↺ Reset</button>
+    </div>
+  </aside>
+
+  <!-- Mobile Landscape Recommendation Overlay (Portrait -> Landscape) -->
+  <div id="landscape-prompt" class="landscape-prompt hidden">
+    <div class="landscape-card">
+      <div class="landscape-icon">📱🔄</div>
+      <h2>Rotate to Landscape · തിരിച്ചു പിടിക്കൂ</h2>
+      <p>Kerala Ulsavam mobile play is designed for <strong>Landscape mode</strong> for full joystick &amp; 360° view.</p>
+      <div class="landscape-actions">
+        <button type="button" id="btn-enter-landscape" class="join-btn">Go Fullscreen Landscape</button>
+        <button type="button" id="btn-dismiss-landscape" class="w-action-btn">Continue</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Roblox-Style Quick Entry Screen (Title + Optional Name + Enter Button) -->
   <div id="lobby-overlay">
-    <div class="lobby-card">
+    <div class="lobby-card lobby-card-compact">
       <div class="kasavu-strip"></div>
       <div class="lobby-header">
         <div class="lobby-emblem">🐘 🪔 🥁</div>
         <h1>Kerala Ulsavam</h1>
-        <p>Step into a glowing 3D temple festival world — walk beneath serial lights, hear live Chenda Melam, meet friends &amp; talk nearby.</p>
+        <p class="lobby-ml">കേരള ഉത്സവം · Temple Festival Virtual World</p>
       </div>
 
       <form id="lobby-form" class="lobby-form">
         <div class="form-group">
-          <label for="player-name-input">Display Name</label>
+          <label for="player-name-input">Display Name (Optional · പേര്)</label>
           <input
             id="player-name-input"
             type="text"
             maxlength="20"
-            placeholder="e.g., Arjun, Meera, ThrissurFan"
-            required
+            placeholder="Leave empty for auto name (e.g. Vasu_482)"
+            autocomplete="nickname"
           />
-        </div>
-
-        <div class="form-group">
-          <label>Choose Traditional or Casual Attire</label>
-          <div class="outfit-grid" id="outfit-selector">
-            <button type="button" class="outfit-card selected" data-outfit="mundu">
-              <span class="outfit-emoji">🥋</span>
-              <span class="outfit-name">Kasavu Mundu</span>
-              <span class="outfit-desc">White &amp; gold border mundu + shirt</span>
-            </button>
-            <button type="button" class="outfit-card" data-outfit="saree">
-              <span class="outfit-emoji">👘</span>
-              <span class="outfit-name">Kerala Set Saree</span>
-              <span class="outfit-desc">Cream kasavu saree &amp; festive blouse</span>
-            </button>
-            <button type="button" class="outfit-card" data-outfit="pattu">
-              <span class="outfit-emoji">✨</span>
-              <span class="outfit-name">Pattu Festive</span>
-              <span class="outfit-desc">Vibrant silk &amp; gold zari trim</span>
-            </button>
-            <button type="button" class="outfit-card" data-outfit="casual">
-              <span class="outfit-emoji">👕</span>
-              <span class="outfit-name">Casual Wear</span>
-              <span class="outfit-desc">Relaxed tee &amp; festival trousers</span>
-            </button>
-          </div>
-        </div>
-
-        <div class="customization-row">
-          <div class="form-group">
-            <label>Accent / Shirt / Blouse Color</label>
-            <div class="swatch-row" id="accent-swatches">
-              <button type="button" class="swatch selected" data-color="#d97706" style="background:#d97706" title="Marigold Gold"></button>
-              <button type="button" class="swatch" data-color="#b91c1c" style="background:#b91c1c" title="Temple Crimson"></button>
-              <button type="button" class="swatch" data-color="#0f766e" style="background:#0f766e" title="Peacock Teal"></button>
-              <button type="button" class="swatch" data-color="#6d28d9" style="background:#6d28d9" title="Royal Silk Purple"></button>
-              <button type="button" class="swatch" data-color="#15803d" style="background:#15803d" title="Palm Emerald"></button>
-              <button type="button" class="swatch" data-color="#be185d" style="background:#be185d" title="Lotus Pink"></button>
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label>Skin Tone</label>
-            <div class="swatch-row" id="skin-swatches">
-              <button type="button" class="swatch" data-skin="#f3c6a5" style="background:#f3c6a5" title="Light"></button>
-              <button type="button" class="swatch" data-skin="#e0a984" style="background:#e0a984" title="Medium Light"></button>
-              <button type="button" class="swatch selected" data-skin="#c6865c" style="background:#c6865c" title="Medium"></button>
-              <button type="button" class="swatch" data-skin="#8d5524" style="background:#8d5524" title="Deep Tan"></button>
-              <button type="button" class="swatch" data-skin="#5c381c" style="background:#5c381c" title="Rich Brown"></button>
-            </div>
-          </div>
         </div>
 
         <label class="checkbox-row">
           <input id="lobby-audio-opt" type="checkbox" checked />
-          <span>Play ambient Chenda Melam festival rhythm on entry</span>
+          <span>Play Chenda Melam audio · ചെണ്ട മേളം</span>
         </label>
 
         <button type="submit" id="join-btn" class="join-btn">

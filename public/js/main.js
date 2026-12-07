@@ -5,12 +5,13 @@ import { FestivalAudioEngine } from './audio.js';
 import { ProximityVoiceManager } from './voice.js';
 import { HTML_AD_CONFIG } from './ads-config.js';
 import { KeralaMapUI } from './minimap.js';
+import { WardrobeUI, loadSavedAvatarConfig, NAME_STORAGE_KEY } from './wardrobe.js';
 
 // Global Application State
 const socket = io();
 const audioEngine = new FestivalAudioEngine();
 
-let scene, camera, renderer, world, keralaMap;
+let scene, camera, renderer, world, keralaMap, wardrobeUI;
 let selfId = null;
 let selfPlayer = null; // { id, name, avatar, meshGroup, avatarCtrl, x, y, z, rotY, anim, vy }
 const remotePlayers = new Map(); // id -> { ...state, meshGroup, avatarCtrl, targetPos, targetRotY, anim }
@@ -34,15 +35,12 @@ let voiceManager = null;
 const keys = new Set();
 const joystickVec = { x: 0, y: 0 };
 let isJoined = false;
+let wardrobePreviewOpen = false;
+let wardrobePreviewYaw = 0;
 let lastNetSend = 0;
 let lastVoiceSync = 0;
 
-// Lobby selection state
-const lobbyState = {
-  outfit: 'mundu',
-  accentColor: '#d97706',
-  skinTone: '#c6865c'
-};
+let savedAvatar = loadSavedAvatarConfig();
 
 // DOM Elements
 const gameContainer = document.getElementById('game-container');
@@ -89,6 +87,11 @@ const btnCloseAd = document.getElementById('btn-close-ad');
 
 const minimapWidget = document.getElementById('minimap-widget');
 
+const btnWardrobe = document.getElementById('btn-wardrobe');
+const landscapePrompt = document.getElementById('landscape-prompt');
+const btnEnterLandscape = document.getElementById('btn-enter-landscape');
+const btnDismissLandscape = document.getElementById('btn-dismiss-landscape');
+
 const touchControls = document.getElementById('touch-controls');
 const joystickBase = document.getElementById('joystick-base');
 const joystickKnob = document.getElementById('joystick-knob');
@@ -132,36 +135,25 @@ function initScene() {
 }
 
 // ------------------------------------------------------------
-// 2. Lobby & Customization Setup
+// 2. Roblox-Style Quick Entry Setup (Name Optional + LocalStorage)
 // ------------------------------------------------------------
 function setupLobbyUI() {
-  document.querySelectorAll('.outfit-card').forEach((card) => {
-    card.addEventListener('click', () => {
-      document.querySelectorAll('.outfit-card').forEach((c) => c.classList.remove('selected'));
-      card.classList.add('selected');
-      lobbyState.outfit = card.dataset.outfit;
-    });
-  });
-
-  document.querySelectorAll('#accent-swatches .swatch').forEach((sw) => {
-    sw.addEventListener('click', () => {
-      document.querySelectorAll('#accent-swatches .swatch').forEach((s) => s.classList.remove('selected'));
-      sw.classList.add('selected');
-      lobbyState.accentColor = sw.dataset.color;
-    });
-  });
-
-  document.querySelectorAll('#skin-swatches .swatch').forEach((sw) => {
-    sw.addEventListener('click', () => {
-      document.querySelectorAll('#skin-swatches .swatch').forEach((s) => s.classList.remove('selected'));
-      sw.classList.add('selected');
-      lobbyState.skinTone = sw.dataset.skin;
-    });
-  });
+  try {
+    const savedName = localStorage.getItem(NAME_STORAGE_KEY);
+    if (savedName) nameInput.value = savedName;
+  } catch (_e) {
+    // ignore storage error
+  }
 
   lobbyForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const displayName = nameInput.value.trim() || 'UlsavamGuest';
+    const displayName = nameInput.value.trim();
+    try {
+      if (displayName) localStorage.setItem(NAME_STORAGE_KEY, displayName);
+      else localStorage.removeItem(NAME_STORAGE_KEY);
+    } catch (_e) {
+      // ignore storage error
+    }
 
     if (lobbyAudioOpt.checked) {
       await audioEngine.start();
@@ -172,15 +164,17 @@ function setupLobbyUI() {
       updateAudioUI();
     }
 
+    savedAvatar = loadSavedAvatarConfig();
     socket.emit('player-join', {
       name: displayName,
-      avatar: { ...lobbyState }
+      avatar: savedAvatar
     });
 
     lobbyOverlay.classList.add('hidden');
     hudTop.classList.remove('hidden');
     chatPanel.classList.remove('hidden');
     minimapWidget.classList.remove('hidden');
+    btnWardrobe.classList.remove('hidden');
     applyCameraModeUI();
     setupAdBanner();
 
@@ -193,9 +187,9 @@ function setupLobbyUI() {
     if (isMobile) {
       touchControls.classList.remove('hidden');
       btnTouchToggle.classList.add('active');
-      // Collapse chat initially on mobile so the 3D screen & joystick stay clear
       chatPanel.classList.add('collapsed');
       btnToggleChat.textContent = '+';
+      setupMobileLandscapePrompt();
     }
 
     isJoined = true;
@@ -286,6 +280,14 @@ function bindSocketEvents() {
     } else {
       const remote = remotePlayers.get(id);
       if (remote) remote.avatarCtrl.triggerEmote(emote);
+    }
+  });
+
+  socket.on('player-avatar-updated', ({ id, avatar }) => {
+    const remote = remotePlayers.get(id);
+    if (remote && avatar) {
+      remote.avatar = avatar;
+      remote.avatarCtrl.applyConfig(avatar);
     }
   });
 
@@ -521,9 +523,16 @@ function setupControlsAndHUD() {
     }
     if (code === 'Digit1') triggerSelfEmote('namaste');
     if (code === 'Digit2') triggerSelfEmote('wave');
-    if (code === 'Digit3') triggerSelfEmote('cheer');
+    if (code === 'Digit3') triggerSelfEmote('chenda');
+    if (code === 'Digit4') triggerSelfEmote('thiruvathira');
+    if (code === 'Digit5') triggerSelfEmote('kathakali');
+    if (code === 'Digit6') triggerSelfEmote('thumbsup');
     if (code === 'KeyL') togglePointerLock();
-    if (code === 'KeyC') cycleCameraMode();
+    if (code === 'KeyK') cycleCameraMode();
+    if (code === 'KeyC' && wardrobeUI) {
+      if (document.pointerLockElement) document.exitPointerLock();
+      wardrobeUI.toggle();
+    }
     if (code === 'KeyT') cycleSkyMode();
     if (code === 'KeyM' && keralaMap) {
       if (document.pointerLockElement) document.exitPointerLock();
@@ -862,8 +871,11 @@ function updateLocalPlayer(delta, nowMs) {
     selfPlayer.meshGroup.rotation.y = lerpAngle(selfPlayer.meshGroup.rotation.y, targetRot, Math.min(1, delta * 14));
   }
 
-  // In Eye View, sync avatar yaw with player's look direction for other players
-  if (cameraMode === 'eye') {
+  // In Eye View, sync avatar yaw with player's look direction (unless rotating in Wardrobe preview)
+  if (wardrobePreviewOpen) {
+    wardrobePreviewYaw += delta * 0.75;
+    selfPlayer.meshGroup.rotation.y = wardrobePreviewYaw;
+  } else if (cameraMode === 'eye') {
     selfPlayer.meshGroup.rotation.y = cameraYaw + Math.PI;
   }
 
@@ -943,6 +955,16 @@ function updateCamera(delta, timeSec) {
   }
 
   const p = selfPlayer.meshGroup.position;
+  if (wardrobePreviewOpen) {
+    selfPlayer.meshGroup.visible = true;
+    // Frame player slightly to the left of center so the right-hand Wardrobe drawer doesn't block them
+    camTargetPos.set(p.x + 1.1, p.y + 1.55, p.z + 3.4);
+    camLookTarget.set(p.x + 0.65, p.y + 1.05, p.z);
+    camera.position.lerp(camTargetPos, Math.min(1, delta * 8));
+    camera.lookAt(camLookTarget);
+    return;
+  }
+
   const dirX = -Math.sin(cameraYaw) * Math.cos(cameraPitch);
   const dirY = Math.sin(cameraPitch);
   const dirZ = -Math.cos(cameraYaw) * Math.cos(cameraPitch);
@@ -1189,10 +1211,67 @@ function setupKeralaMap() {
   });
 }
 
+function setupWardrobe() {
+  wardrobeUI = new WardrobeUI({
+    initialConfig: savedAvatar,
+    onChange: (nextCfg) => {
+      savedAvatar = nextCfg;
+      if (selfPlayer) {
+        selfPlayer.avatar = nextCfg;
+        selfPlayer.avatarCtrl.applyConfig(nextCfg);
+      }
+      socket.emit('player-avatar-update', { avatar: nextCfg });
+    },
+    onEmote: (emoteId) => triggerSelfEmote(emoteId),
+    onToggleOpen: (isOpen) => {
+      wardrobePreviewOpen = isOpen;
+      if (isOpen && selfPlayer) {
+        wardrobePreviewYaw = selfPlayer.meshGroup.rotation.y;
+        crosshair.classList.add('hidden');
+      } else {
+        applyCameraModeUI();
+      }
+    }
+  });
+}
+
+function setupMobileLandscapePrompt() {
+  let dismissed = false;
+  const checkOrientation = () => {
+    if (dismissed) return;
+    const isPortrait = window.innerHeight > window.innerWidth;
+    landscapePrompt.classList.toggle('hidden', !isPortrait);
+  };
+  checkOrientation();
+  window.addEventListener('resize', checkOrientation);
+  window.addEventListener('orientationchange', checkOrientation);
+
+  btnDismissLandscape.addEventListener('click', () => {
+    dismissed = true;
+    landscapePrompt.classList.add('hidden');
+  });
+
+  btnEnterLandscape.addEventListener('click', async () => {
+    try {
+      if (document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen();
+      }
+      if (screen.orientation && screen.orientation.lock) {
+        await screen.orientation.lock('landscape');
+      }
+    } catch (_e) {
+      // Some mobile browsers disallow orientation.lock outside standalone PWA
+    }
+    dismissed = true;
+    landscapePrompt.classList.add('hidden');
+  });
+}
+
 // Boot
 initScene();
 setupLobbyUI();
 bindSocketEvents();
 setupControlsAndHUD();
 setupKeralaMap();
+setupWardrobe();
 requestAnimationFrame(animate);

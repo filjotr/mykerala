@@ -39,8 +39,25 @@ app.get('/health', (_req, res) => {
 const players = new Map();
 const globalChatHistory = [];
 
-const VALID_OUTFITS = new Set(['mundu', 'saree', 'pattu', 'casual']);
-const VALID_SKIN_TONES = new Set(['#f3c6a5', '#e0a984', '#c6865c', '#8d5524', '#5c381c']);
+const VALID_OUTFITS = new Set([
+  'kasavu_mundu', 'veshti_angavastram', 'pattu_mundu', 'lungi_tee',
+  'kathakali', 'theyyam', 'casual_men',
+  'set_saree', 'pattu_pavada', 'silk_saree', 'churidar',
+  'mohiniyattam', 'thiruvathira', 'casual_women'
+]);
+const VALID_SKIN_TONES = new Set([
+  '#fde2c8', '#f3c6a5', '#e0a984', '#c6865c',
+  '#a96c45', '#8d5524', '#6d3f1d', '#4b2b15'
+]);
+const VALID_HAIR = new Set(['short', 'long', 'braid', 'kudumi', 'bun', 'cap']);
+const VALID_ACCESSORIES = new Set([
+  'thilakam', 'mulla_poo', 'jimikki', 'mango_mala', 'vala',
+  'oddiyanam', 'nettipattam_crown', 'thorthu', 'sunglasses', 'garland'
+]);
+const VALID_EMOTES = new Set([
+  'namaste', 'wave', 'chenda', 'thiruvathira', 'kathakali', 'thumbsup'
+]);
+const DEFAULT_NAMES = ['Vasu', 'Unni', 'Meera', 'Arjun', 'Lakshmi', 'Kichu', 'Devika', 'Sree'];
 
 function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
@@ -59,10 +76,19 @@ function sanitizeColor(hex, fallback = '#d97706') {
 }
 
 function sanitizeAvatar(raw = {}) {
-  const outfit = VALID_OUTFITS.has(raw.outfit) ? raw.outfit : 'mundu';
-  const skinTone = VALID_SKIN_TONES.has(raw.skinTone) ? raw.skinTone : '#c6865c';
-  const accentColor = sanitizeColor(raw.accentColor, '#d97706');
-  return { outfit, skinTone, accentColor };
+  const outfit = VALID_OUTFITS.has(raw.outfit) ? raw.outfit : 'kasavu_mundu';
+  const skin = VALID_SKIN_TONES.has(raw.skin) ? raw.skin : '#c6865c';
+  const rawColors = raw.colors && typeof raw.colors === 'object' ? raw.colors : {};
+  const colors = {
+    top: sanitizeColor(rawColors.top, '#d97706'),
+    base: sanitizeColor(rawColors.base, '#fdf6e9'),
+    border: sanitizeColor(rawColors.border, '#eab308')
+  };
+  const hair = VALID_HAIR.has(raw.hair) ? raw.hair : 'short';
+  const accessories = Array.isArray(raw.accessories)
+    ? [...new Set(raw.accessories.filter((a) => VALID_ACCESSORIES.has(a)))].slice(0, 10)
+    : [];
+  return { outfit, colors, skin, hair, accessories };
 }
 
 function distanceBetween(a, b) {
@@ -73,12 +99,15 @@ function distanceBetween(a, b) {
 
 io.on('connection', (socket) => {
   socket.on('player-join', (payload = {}) => {
-    const cleanName = sanitizeText(payload.name, 20) || `UlsavamGuest_${socket.id.slice(0, 4)}`;
+    const autoBase = DEFAULT_NAMES[Math.floor(Math.random() * DEFAULT_NAMES.length)];
+    const autoNum = Math.floor(100 + Math.random() * 900);
+    const cleanName = sanitizeText(payload.name, 20) || `${autoBase}_${autoNum}`;
     const avatar = sanitizeAvatar(payload.avatar);
 
-    // Spawn near the Southern Welcome Plaza facing the Gopuram & festival ground
-    const spawnX = (Math.random() - 0.5) * 10;
-    const spawnZ = 24 + (Math.random() - 0.5) * 5;
+    // Spawn right at the Temple Gopuram entrance gate (clear of Kodimaram & pillars)
+    const side = Math.random() > 0.5 ? 1 : -1;
+    const spawnX = side * (1.6 + Math.random() * 2.2);
+    const spawnZ = -22.0 + (Math.random() - 0.5) * 2.0;
 
     const playerState = {
       id: socket.id,
@@ -145,10 +174,20 @@ io.on('connection', (socket) => {
     });
   });
 
+  socket.on('player-avatar-update', (data = {}) => {
+    const player = players.get(socket.id);
+    if (!player) return;
+    player.avatar = sanitizeAvatar(data.avatar || data);
+    socket.broadcast.emit('player-avatar-updated', {
+      id: socket.id,
+      avatar: player.avatar
+    });
+  });
+
   socket.on('player-emote', (data = {}) => {
     const player = players.get(socket.id);
     if (!player) return;
-    const emote = ['wave', 'cheer', 'namaste'].includes(data.emote) ? data.emote : 'wave';
+    const emote = VALID_EMOTES.has(data.emote) ? data.emote : 'namaste';
     io.emit('player-emoted', { id: socket.id, emote });
   });
 
