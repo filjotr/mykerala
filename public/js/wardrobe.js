@@ -6,6 +6,7 @@ import {
   BASE_COLORS,
   SKIN_TONES,
   HAIR_STYLES,
+  HAIR_COLORS,
   ACCESSORIES_CATALOG,
   EMOTES_CATALOG,
   cloneAvatarConfig,
@@ -61,7 +62,7 @@ export class WardrobeUI {
   }
 
   _bindEvents() {
-    this.btnOpen.addEventListener('click', () => this.toggle());
+    if (this.btnOpen) this.btnOpen.addEventListener('click', () => this.toggle());
     this.btnClose.addEventListener('click', () => this.close());
 
     this.tabsEl.querySelectorAll('.wardrobe-tab').forEach((tab) => {
@@ -95,14 +96,14 @@ export class WardrobeUI {
   open() {
     this.isOpen = true;
     this.drawerEl.classList.remove('hidden');
-    this.btnOpen.classList.add('active');
+    if (this.btnOpen) this.btnOpen.classList.add('active');
     this.onToggleOpen(true);
   }
 
   close() {
     this.isOpen = false;
     this.drawerEl.classList.add('hidden');
-    this.btnOpen.classList.remove('active');
+    if (this.btnOpen) this.btnOpen.classList.remove('active');
     this.onToggleOpen(false);
   }
 
@@ -263,6 +264,28 @@ export class WardrobeUI {
   }
 
   _renderHair() {
+    const colorTitle = document.createElement('div');
+    colorTitle.className = 'wardrobe-section-title';
+    colorTitle.textContent = 'Hair Color · മുടിയുടെ നിറം';
+    this.bodyEl.appendChild(colorTitle);
+
+    const colorRow = document.createElement('div');
+    colorRow.className = 'wardrobe-swatch-row';
+    HAIR_COLORS.forEach((hc) => {
+      const sw = document.createElement('button');
+      sw.type = 'button';
+      sw.className = `w-swatch${(this.config.hairColor || '#1a120e').toLowerCase() === hc.hex.toLowerCase() ? ' selected' : ''}`;
+      sw.style.background = hc.hex;
+      sw.title = hc.label;
+      sw.addEventListener('click', () => {
+        this.config.hairColor = hc.hex;
+        this._applyAndSync();
+        this.renderBody();
+      });
+      colorRow.appendChild(sw);
+    });
+    this.bodyEl.appendChild(colorRow);
+
     const title = document.createElement('div');
     title.className = 'wardrobe-section-title';
     title.textContent = 'Hair Style · ഹെയർസ്റ്റൈൽ';

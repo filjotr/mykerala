@@ -96,6 +96,10 @@ export class FestivalAudioEngine {
       // Dynamic coast X tracked by listener Z; updated in updateListener
       x: -60, z: 0, nearDist: 10, maxDist: 65, rolloff: 1.35, baseGain: 0.65, isCoast: true
     });
+    this._createSpatialBus('kochi-metro', {
+      x: -24, z: 46, nearDist: 9, maxDist: 64, rolloff: 1.5, baseGain: 0.9
+    });
+    this.metroRumbleGain = null;
   }
 
   _createSpatialBus(id, cfg) {
@@ -127,7 +131,14 @@ export class FestivalAudioEngine {
     this.init();
     if (!this.ctx) return;
     if (this.ctx.state === 'suspended') {
-      await this.ctx.resume();
+      try {
+        await Promise.race([
+          this.ctx.resume(),
+          new Promise((resolve) => setTimeout(resolve, 250))
+        ]);
+      } catch (_e) {
+        // Browsers may defer audio unlock until next gesture
+      }
     }
 
     if (!this.ambientNodesStarted) {
@@ -282,6 +293,87 @@ export class FestivalAudioEngine {
       fallFilter.connect(fallBus.gainNode);
       fallSrc.start();
     }
+
+    // 3. Kochi Metro electric traction hum + steel rail rumble (modulated by nearest train speed)
+    const metroBus = this.buses.get('kochi-metro');
+    if (metroBus) {
+      const rumbleSrc = this.ctx.createBufferSource();
+      rumbleSrc.buffer = this.longNoiseBuffer;
+      rumbleSrc.loop = true;
+
+      const rumbleFilter = this.ctx.createBiquadFilter();
+      rumbleFilter.type = 'lowpass';
+      rumbleFilter.frequency.value = 180;
+
+      this.metroRumbleGain = this.ctx.createGain();
+      this.metroRumbleGain.gain.value = 0;
+
+      rumbleSrc.connect(rumbleFilter);
+      rumbleFilter.connect(this.metroRumbleGain);
+      this.metroRumbleGain.connect(metroBus.gainNode);
+      rumbleSrc.start();
+    }
+  }
+
+  updateMetroAudio(trainPos, trainSpeed) {
+    const bus = this.buses.get('kochi-metro');
+    if (!bus || !this.ctx) return;
+    if (trainPos) {
+      bus.x = trainPos.x;
+      bus.z = trainPos.z;
+    }
+    if (this.metroRumbleGain) {
+      const speedNorm = Math.min(1, Math.max(0, trainSpeed / 12.5));
+      this.metroRumbleGain.gain.setTargetAtTime(speedNorm * 0.55, this.ctx.currentTime, 0.08);
+    }
+  }
+
+  playMetroArrivalDing(x, z) {
+    const bus = this.buses.get('kochi-metro');
+    if (!bus || !this.ctx || this.isMuted || !this.isPlaying) return;
+    const dist = Math.hypot(x - this.listenerX, z - this.listenerZ);
+    if (dist > 68) return;
+    const now = this.ctx.currentTime;
+    // Two-tone metro station arrival chime (B5 -> G#5)
+    [987.77, 830.61].forEach((freq, idx) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const t = now + idx * 0.24;
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.18, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0005, t + 0.65);
+      osc.connect(g);
+      g.connect(bus.gainNode);
+      osc.start(t);
+      osc.stop(t + 0.7);
+    });
+  }
+
+  playMetroHorn(x, z) {
+    const bus = this.buses.get('kochi-metro');
+    if (!bus || !this.ctx || this.isMuted || !this.isPlaying) return;
+    const dist = Math.hypot(x - this.listenerX, z - this.listenerZ);
+    if (dist > 72) return;
+    const now = this.ctx.currentTime;
+    [349.23, 440].forEach((freq) => {
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = freq;
+      filter.type = 'lowpass';
+      filter.frequency.value = 950;
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.12, now + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.0005, now + 0.55);
+      osc.connect(filter);
+      filter.connect(g);
+      g.connect(bus.gainNode);
+      osc.start(now);
+      osc.stop(now + 0.6);
+    });
   }
 
   _tick() {

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { HIGHWAY_WAYPOINTS, RAILWAY_WAYPOINTS, METRO_WAYPOINTS } from './kerala-map-data.js';
+import { HIGHWAY_WAYPOINTS, RAILWAY_WAYPOINTS } from './kerala-map-data.js';
+import { buildRealisticKochiMetro } from './metro.js';
 
 /**
  * Builds:
@@ -10,7 +11,7 @@ import { HIGHWAY_WAYPOINTS, RAILWAY_WAYPOINTS, METRO_WAYPOINTS } from './kerala-
  *    for vehicles ahead AND for players on the road
  * 5. Flocking Sky Birds, Drifting Clouds & Night Ulsavam Fireworks
  */
-export function buildTransportAndWildlife(scene, colliders, platforms, textures) {
+export function buildTransportAndWildlife(scene, colliders, platforms, textures, { onMetroEvent } = {}) {
   const railCurve = new THREE.CatmullRomCurve3(
     RAILWAY_WAYPOINTS.map(([x, z]) => new THREE.Vector3(x, 0.08, z))
   );
@@ -32,9 +33,10 @@ export function buildTransportAndWildlife(scene, colliders, platforms, textures)
   });
   const expressTrain = buildExpressTrain(scene, textures);
 
-  // 3. Full Elevated Kochi Metro Corridor (Aluva -> Edappally -> MG Road -> Tripunithura) + 2 Trains
-  const metroCurve = buildKochiMetroSystem(scene, colliders, roadCurve, textures);
-  const metroTrains = [buildKochiMetroTrain(scene), buildKochiMetroTrain(scene)];
+  // 3. Realistic Kochi Metro (Tapered T-cap Instanced Piers, U-girder, Third Rail, 4 Stations, 2 3-Coach Rakes)
+  const metroCtrl = buildRealisticKochiMetro(scene, colliders, roadCurve, textures, {
+    onTrainEvent: onMetroEvent
+  });
 
   // 4. Smart Anti-Collision Highway Traffic + Streetlamps
   const roadVehicles = buildHighwayTraffic(scene, roadLength);
@@ -72,20 +74,8 @@ export function buildTransportAndWildlife(scene, colliders, platforms, textures)
       expressTrain.headlight.intensity = 1.0 + nightFactor * 2.5;
     }
 
-    // --- Full Kochi Metro Trains gliding smoothly along the elevated viaduct ---
-    metroTrains.forEach((mTrain, trainIdx) => {
-      const phaseOffset = trainIdx === 0 ? 0 : Math.PI;
-      const metroT = 0.5 + 0.45 * Math.sin(time * 0.14 + phaseOffset);
-      const metroDir = Math.cos(time * 0.14 + phaseOffset) >= 0 ? 1 : -1;
-      mTrain.cars.forEach((car, idx) => {
-        const offset = (idx - 1) * 0.036 * metroDir;
-        const t = Math.max(0.015, Math.min(0.985, metroT - offset));
-        metroCurve.getPointAt(t, tmpPos);
-        metroCurve.getTangentAt(t, tmpTan);
-        car.position.copy(tmpPos);
-        car.lookAt(tmpPos.x + tmpTan.x * metroDir, tmpPos.y, tmpPos.z + tmpTan.z * metroDir);
-      });
-    });
+    // --- Realistic Kochi Metro Rakes (accelerate, brake at stations, open doors) ---
+    metroCtrl.update(time, delta, nightFactor);
 
     // --- Anti-Collision Vehicle AI & Lane Physics ---
     // Step 1: Compute target speed & braking for every vehicle
@@ -219,7 +209,7 @@ export function buildTransportAndWildlife(scene, colliders, platforms, textures)
     fireworks.update(time, delta, nightFactor);
   }
 
-  return { update, vehicleColliders };
+  return { update, vehicleColliders, getNearestMetroInfo: metroCtrl.getNearestTrainInfo };
 }
 
 function buildCurvedHighway(scene, roadCurve, textures) {
@@ -534,154 +524,7 @@ function buildExpressTrain(scene, textures) {
   return { coaches, headlight };
 }
 
-function buildKochiMetroSystem(scene, colliders, roadCurve, textures) {
-  const metroCurve = new THREE.CatmullRomCurve3(
-    METRO_WAYPOINTS.map(([x, z]) => new THREE.Vector3(x, 5.75, z))
-  );
-
-  const concreteMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.8 });
-  const tealMat = new THREE.MeshStandardMaterial({ color: '#0d9488', roughness: 0.45 });
-  const railEdgeMat = new THREE.MeshStandardMaterial({ color: '#0f766e', roughness: 0.5 });
-
-  // Build continuous curved elevated concrete viaduct deck
-  const deckSegs = 90;
-  const deckPts = metroCurve.getPoints(deckSegs);
-  const up = new THREE.Vector3(0, 1, 0);
-  const tan = new THREE.Vector3();
-  const side = new THREE.Vector3();
-
-  const positions = [];
-  const indices = [];
-  const halfW = 1.85;
-  for (let i = 0; i <= deckSegs; i++) {
-    const p = deckPts[i];
-    if (i < deckSegs) tan.subVectors(deckPts[i + 1], p).normalize();
-    else tan.subVectors(p, deckPts[i - 1]).normalize();
-    side.crossVectors(tan, up).normalize();
-    positions.push(
-      p.x - side.x * halfW, p.y - 0.3, p.z - side.z * halfW,
-      p.x + side.x * halfW, p.y - 0.3, p.z + side.z * halfW
-    );
-    if (i < deckSegs) {
-      const b = i * 2;
-      indices.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
-    }
-  }
-  const deckGeo = new THREE.BufferGeometry();
-  deckGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  deckGeo.setIndex(indices);
-  deckGeo.computeVertexNormals();
-  const deckMesh = new THREE.Mesh(deckGeo, concreteMat);
-  deckMesh.castShadow = true;
-  scene.add(deckMesh);
-
-  // Sample road points to avoid placing any Metro pillar inside the NH-66 highway
-  const roadSamples = roadCurve.getPoints(120);
-  const isNearHighway = (px, pz) => {
-    for (let r = 0; r < roadSamples.length; r++) {
-      const rp = roadSamples[r];
-      if ((rp.x - px) * (rp.x - px) + (rp.z - pz) * (rp.z - pz) < 26) return true;
-    }
-    return false;
-  };
-
-  // Place concrete piers along the elevated viaduct
-  const pierCount = 15;
-  for (let i = 0; i <= pierCount; i++) {
-    const pt = metroCurve.getPointAt(i / pierCount);
-    if (isNearHighway(pt.x, pt.z)) continue; // Bridge spans cleanly over highway
-    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.78, 5.45, 10), concreteMat);
-    pillar.position.set(pt.x, 2.72, pt.z);
-    pillar.castShadow = true;
-    scene.add(pillar);
-    addCollider(colliders, pt.x, pt.z, 0.85, 0.85);
-  }
-
-  // 4 Full Elevated Metro Stations along the corridor
-  const stationConfigs = [
-    { x: -45, z: -18, rotY: 0.08, title: 'ALUVA METRO', sub: 'Northern Terminus' },
-    { x: -25, z: 22, rotY: 0.16, title: 'EDAPPALLY METRO', sub: 'Lulu Junction' },
-    { x: -24, z: 46, rotY: -0.18, title: 'KOCHI METRO', sub: 'MG Road · Aqua Line' },
-    { x: -2, z: 92, rotY: -0.42, title: 'TRIPUNITHURA', sub: 'Southern Terminus' }
-  ];
-
-  stationConfigs.forEach((sc) => {
-    const station = new THREE.Group();
-    station.position.set(sc.x, 5.8, sc.z);
-    station.rotation.y = sc.rotY;
-
-    const shell = new THREE.Mesh(
-      new THREE.BoxGeometry(6.4, 3.0, 12.5),
-      new THREE.MeshStandardMaterial({ color: '#e2e8f0', transparent: true, opacity: 0.72, roughness: 0.3 })
-    );
-    shell.position.y = 1.5;
-    station.add(shell);
-
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.35, 13.2), tealMat);
-    roof.position.y = 3.15;
-    station.add(roof);
-
-    const trim = new THREE.Mesh(new THREE.BoxGeometry(7.1, 0.18, 13.3), railEdgeMat);
-    trim.position.y = 2.95;
-    station.add(trim);
-
-    const signTex = createRailSignTexture(sc.title, sc.sub);
-    const sign = new THREE.Mesh(
-      new THREE.BoxGeometry(0.2, 1.05, 4.4),
-      new THREE.MeshBasicMaterial({ map: signTex })
-    );
-    sign.position.set(3.35, 2.35, 0);
-    station.add(sign);
-
-    const stairTower = new THREE.Mesh(new THREE.BoxGeometry(2.6, 5.8, 3.8), concreteMat);
-    stairTower.position.set(4.2, -2.9, 0);
-    station.add(stairTower);
-
-    // Compute world position of stair tower for ground collider
-    const wx = sc.x + Math.cos(-sc.rotY) * 4.2;
-    const wz = sc.z + Math.sin(-sc.rotY) * 4.2;
-    addCollider(colliders, wx, wz, 1.5, 2.0);
-
-    if (textures && textures.glowSprite) {
-      const metroHalo = new THREE.Sprite(
-        new THREE.SpriteMaterial({ map: textures.glowSprite, color: '#2dd4bf', transparent: true, opacity: 0.55 })
-      );
-      metroHalo.position.set(0, 2.1, 0);
-      metroHalo.scale.set(8, 5, 1);
-      station.add(metroHalo);
-    }
-
-    scene.add(station);
-  });
-
-  return metroCurve;
-}
-
-function buildKochiMetroTrain(scene) {
-  const cars = [];
-  const bodyMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.3 });
-  const aquaMat = new THREE.MeshStandardMaterial({ color: '#14b8a6', roughness: 0.35 });
-  const winMat = new THREE.MeshBasicMaterial({ color: '#bae6fd' });
-
-  for (let i = 0; i < 3; i++) {
-    const car = new THREE.Group();
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(1.85, 1.75, 4.6), bodyMat);
-    hull.position.y = 0.95;
-    car.add(hull);
-
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.45, 4.62), aquaMat);
-    stripe.position.y = 0.65;
-    car.add(stripe);
-
-    const winBand = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.55, 4.0), winMat);
-    winBand.position.y = 1.25;
-    car.add(winBand);
-
-    scene.add(car);
-    cars.push(car);
-  }
-  return { cars };
-}
+// (Kochi Metro system is now built via public/js/metro.js)
 
 function buildHighwayTraffic(scene, roadLength) {
   const vehicles = [];

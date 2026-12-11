@@ -22,8 +22,9 @@ const MAX_CHAT_HISTORY = 30;
 // Serve static frontend files
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Serve Three.js locally from node_modules so the app works reliably without external CDN dependencies
+// Serve Three.js core & JSM addons locally from node_modules
 app.use('/vendor/three', express.static(path.join(__dirname, 'node_modules', 'three', 'build')));
+app.use('/vendor/three-jsm', express.static(path.join(__dirname, 'node_modules', 'three', 'examples', 'jsm')));
 
 // Healthcheck endpoint for Render / Railway / uptime monitors
 app.get('/health', (_req, res) => {
@@ -85,10 +86,11 @@ function sanitizeAvatar(raw = {}) {
     border: sanitizeColor(rawColors.border, '#eab308')
   };
   const hair = VALID_HAIR.has(raw.hair) ? raw.hair : 'short';
+  const hairColor = sanitizeColor(raw.hairColor, '#1a120e');
   const accessories = Array.isArray(raw.accessories)
     ? [...new Set(raw.accessories.filter((a) => VALID_ACCESSORIES.has(a)))].slice(0, 10)
     : [];
-  return { outfit, colors, skin, hair, accessories };
+  return { outfit, colors, skin, hair, hairColor, accessories };
 }
 
 function distanceBetween(a, b) {
@@ -248,6 +250,59 @@ io.on('connection', (socket) => {
   socket.on('webrtc-ice-candidate', ({ targetId, candidate } = {}) => {
     if (!targetId || !candidate || !players.has(targetId)) return;
     io.to(targetId).emit('webrtc-ice-candidate', { fromId: socket.id, candidate });
+  });
+
+  // GTA Phone: Friends, Direct Private Messages & Voice Call Signaling
+  socket.on('friend-request', ({ targetId } = {}) => {
+    const sender = players.get(socket.id);
+    if (!sender || !targetId || targetId === socket.id || !players.has(targetId)) return;
+    io.to(targetId).emit('friend-request', { fromId: socket.id, fromName: sender.name });
+  });
+
+  socket.on('friend-accept', ({ targetId } = {}) => {
+    const sender = players.get(socket.id);
+    const target = players.get(targetId);
+    if (!sender || !target) return;
+    io.to(targetId).emit('friend-accepted', { id: socket.id, name: sender.name });
+    socket.emit('friend-accepted', { id: targetId, name: target.name });
+  });
+
+  socket.on('direct-message', ({ targetId, text } = {}) => {
+    const sender = players.get(socket.id);
+    const clean = sanitizeText(text, 220);
+    if (!sender || !clean || !targetId || !players.has(targetId)) return;
+    const payload = {
+      id: `dm-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      fromId: socket.id,
+      fromName: sender.name,
+      toId: targetId,
+      text: clean,
+      timestamp: Date.now()
+    };
+    io.to(targetId).emit('direct-message', payload);
+    socket.emit('direct-message', payload);
+  });
+
+  socket.on('call-invite', ({ targetId } = {}) => {
+    const caller = players.get(socket.id);
+    if (!caller || !targetId || targetId === socket.id || !players.has(targetId)) return;
+    io.to(targetId).emit('call-incoming', { fromId: socket.id, fromName: caller.name });
+  });
+
+  socket.on('call-accept', ({ targetId } = {}) => {
+    const receiver = players.get(socket.id);
+    if (!receiver || !targetId || !players.has(targetId)) return;
+    io.to(targetId).emit('call-accepted', { fromId: socket.id, fromName: receiver.name });
+  });
+
+  socket.on('call-reject', ({ targetId } = {}) => {
+    if (!targetId || !players.has(targetId)) return;
+    io.to(targetId).emit('call-rejected', { fromId: socket.id });
+  });
+
+  socket.on('call-hangup', ({ targetId } = {}) => {
+    if (!targetId || !players.has(targetId)) return;
+    io.to(targetId).emit('call-ended', { fromId: socket.id });
   });
 
   socket.on('disconnect', () => {

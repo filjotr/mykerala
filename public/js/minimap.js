@@ -32,7 +32,7 @@ export class KeralaMapUI {
 
   _bindEvents() {
     this.miniWrapper.addEventListener('click', () => this.open());
-    this.btnOpenMap.addEventListener('click', () => this.toggle());
+    if (this.btnOpenMap) this.btnOpenMap.addEventListener('click', () => this.toggle());
     this.btnCloseMap.addEventListener('click', () => this.close());
     this.fullModal.addEventListener('click', (e) => {
       if (e.target === this.fullModal) this.close();

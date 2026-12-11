@@ -13,6 +13,7 @@ export class ProximityVoiceManager {
     this.enabled = false;
     this.talking = false;
     this.localStream = null;
+    this.directCallPeerId = null;
     this.peers = new Map(); // remoteId -> { pc, audioEl }
 
     this.rtcConfig = {
@@ -87,7 +88,38 @@ export class ProximityVoiceManager {
     }
   }
 
+  async setDirectCallPeer(peerId, initiateOffer = false) {
+    this.directCallPeerId = peerId || null;
+    if (this.directCallPeerId && !this.enabled) {
+      await this.enable();
+    }
+    if (this.directCallPeerId && this.enabled) {
+      this._setMicTracksEnabled(true);
+      this.talking = true;
+      this.socket.emit('voice-state', { speaking: true });
+      this.onStatusChange({ enabled: true, talking: true });
+      if (initiateOffer && !this.peers.has(this.directCallPeerId)) {
+        this._initiateOffer(this.directCallPeerId);
+      }
+    }
+  }
+
+  clearDirectCall(peerId = null) {
+    const idToClear = peerId || this.directCallPeerId;
+    this.directCallPeerId = null;
+    if (this.enabled && this.talking) {
+      this._setMicTracksEnabled(false);
+      this.talking = false;
+      this.socket.emit('voice-state', { speaking: false });
+      this.onStatusChange({ enabled: true, talking: false });
+    }
+    if (idToClear) {
+      this.removePeer(idToClear);
+    }
+  }
+
   disable() {
+    this.directCallPeerId = null;
     this.setTalking(false);
     this.enabled = false;
     if (this.localStream) {
@@ -182,6 +214,15 @@ export class ProximityVoiceManager {
       const dx = remote.meshGroup.position.x - selfPos.x;
       const dz = remote.meshGroup.position.z - selfPos.z;
       const dist = Math.sqrt(dx * dx + dz * dz);
+
+      if (remoteId === this.directCallPeerId) {
+        if (!this.peers.has(remoteId) && selfId < remoteId) {
+          this._initiateOffer(remoteId);
+        }
+        const peer = this.peers.get(remoteId);
+        if (peer) peer.audioEl.volume = 1;
+        continue;
+      }
 
       if (dist <= this.proximityRadius) {
         // Connect if not already connected, using deterministic offerer

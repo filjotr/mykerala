@@ -8,7 +8,7 @@ import { buildTransportAndWildlife } from './transport-and-life.js';
  * Builds the Full Kerala 3D Open World (Kasaragod to Thiruvananthapuram)
  * centered around the Thrissur Ulsavam Temple Festival Ground.
  */
-export function buildKeralaUlsavamWorld(scene) {
+export function buildKeralaUlsavamWorld(scene, { onMetroEvent } = {}) {
   const textures = createKeralaTextures();
   const colliders = []; // { minX, maxX, minZ, maxZ }
   const platforms = []; // { minX, maxX, minZ, maxZ, topY }
@@ -17,6 +17,7 @@ export function buildKeralaUlsavamWorld(scene) {
   const animatedDrummers = [];
   const twinklingBulbs = [];
   const swayingPalms = [];
+  const windUniform = { value: 0 };
   const beatRings = [];
   const bobbingBoats = [];
   let lighthouseBeam = null;
@@ -76,18 +77,19 @@ export function buildKeralaUlsavamWorld(scene) {
   buildDistrictMilestones(scene);
 
   // 5. Coconut Palms across the state
-  buildCoconutPalms(scene, colliders, swayingPalms, textures);
+  buildCoconutPalms(scene, colliders, swayingPalms, textures, windUniform);
 
   // 6. Railway Stations, Trains, Kochi Metro, Bus/Car Traffic, Sky Birds & Fireworks
-  const transportCtrl = buildTransportAndWildlife(scene, colliders, platforms, textures);
+  const transportCtrl = buildTransportAndWildlife(scene, colliders, platforms, textures, { onMetroEvent });
 
   function update(time, delta, beatEnergy, focusPos, playersList = []) {
+    windUniform.value = time;
     // Animate ocean & backwater ripples smoothly
     textures.waterBump.offset.x = (time * 0.025) % 1;
     textures.waterBump.offset.y = (time * 0.015) % 1;
-    // Advance or lock Day/Night Cycle
+    // Advance or lock Day/Night Cycle (480s = 8 min full cycle for relaxed Day, Sunset & Night)
     if (skyMode === 'auto') {
-      dayProgress = (dayProgress + delta / 95) % 1;
+      dayProgress = (dayProgress + delta / 480) % 1;
     } else {
       const targets = { night: 0.02, day: 0.5, sunset: 0.76 };
       const target = targets[skyMode] ?? 0.5;
@@ -247,6 +249,10 @@ export function buildKeralaUlsavamWorld(scene) {
     return { skyMode, dayProgress, phaseLabel };
   }
 
+  function setGfxQuality(isHigh) {
+    celestialLight.castShadow = !!isHigh;
+  }
+
   return {
     colliders,
     vehicleColliders: transportCtrl.vehicleColliders,
@@ -256,7 +262,9 @@ export function buildKeralaUlsavamWorld(scene) {
     isPointOnLand,
     getZoneName,
     setSkyMode,
-    getSkyInfo
+    getSkyInfo,
+    setGfxQuality,
+    getNearestMetroInfo: transportCtrl.getNearestMetroInfo
   };
 }
 
@@ -514,25 +522,31 @@ function buildFullKeralaGeography(scene, textures) {
     else landShape.lineTo(wx, sy);
   });
 
-  // Coastal golden sand under-layer (slightly wider)
+  // Coastal golden sand & Kerala laterite soil under-layer (slightly wider)
   const sandMesh = new THREE.Mesh(
     new THREE.ShapeGeometry(landShape),
-    new THREE.MeshStandardMaterial({ color: '#cfa870', roughness: 0.9 })
+    new THREE.MeshStandardMaterial({
+      color: '#d9b587',
+      map: textures.lateriteSoil,
+      normalMap: textures.terrainNormal,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughness: 0.92
+    })
   );
   sandMesh.rotation.x = -Math.PI / 2;
   sandMesh.position.y = -0.14;
   sandMesh.scale.set(1.06, 1.02, 1);
   scene.add(sandMesh);
 
-  // Lush Kerala Emerald Landmass with grass texture & subtle bump
+  // Lush Kerala Emerald Landmass with PBR grass texture + terrain normal map
   const keralaMesh = new THREE.Mesh(
     new THREE.ShapeGeometry(landShape),
     new THREE.MeshStandardMaterial({
-      color: '#d4f5cb',
+      color: '#d8f6d0',
       map: textures.grass,
-      bumpMap: textures.grass,
-      bumpScale: 0.15,
-      roughness: 0.92
+      normalMap: textures.terrainNormal,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.88
     })
   );
   keralaMesh.rotation.x = -Math.PI / 2;
@@ -544,7 +558,9 @@ function buildFullKeralaGeography(scene, textures) {
   const roadMat = new THREE.MeshStandardMaterial({
     color: '#d4d4d8',
     map: textures.road,
-    roughness: 0.85
+    normalMap: textures.concreteNormal,
+    normalScale: new THREE.Vector2(0.2, 0.2),
+    roughness: 0.82
   });
   buildRoadRibbon(scene, [[-28, -126], [18, -150]], 3.2, roadMat); // Kozhikode -> Wayanad
   buildRoadRibbon(scene, [[-34, -46], [32, -62]], 3.2, roadMat);  // Thrissur North -> Palakkad
@@ -581,15 +597,15 @@ function buildRoadRibbon(scene, pts, width, mat) {
 }
 
 function buildCentralUlsavamGround(scene, textures) {
-  // Main Temple Festival Courtyard (stone paving texture + bump)
+  // Main Temple Festival Courtyard (stone paving PBR texture + normal map)
   const yard = new THREE.Mesh(
     new THREE.PlaneGeometry(66, 76),
     new THREE.MeshStandardMaterial({
-      color: '#dfc7b2',
+      color: '#e2cbb8',
       map: textures.stonePaving,
-      bumpMap: textures.stonePaving,
-      bumpScale: 0.14,
-      roughness: 0.88
+      normalMap: textures.stoneNormal,
+      normalScale: new THREE.Vector2(0.5, 0.5),
+      roughness: 0.84
     })
   );
   yard.rotation.x = -Math.PI / 2;
@@ -601,11 +617,11 @@ function buildCentralUlsavamGround(scene, textures) {
   const path = new THREE.Mesh(
     new THREE.PlaneGeometry(10, 62),
     new THREE.MeshStandardMaterial({
-      color: '#f3e2d0',
+      color: '#f5e6d6',
       map: textures.stonePaving,
-      bumpMap: textures.stonePaving,
-      bumpScale: 0.12,
-      roughness: 0.82
+      normalMap: textures.stoneNormal,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughness: 0.8
     })
   );
   path.rotation.x = -Math.PI / 2;
@@ -1864,7 +1880,70 @@ function buildDistrictMilestones(scene) {
   });
 }
 
-function buildCoconutPalms(scene, colliders, swayingPalms, textures) {
+function createCoconutFrondGeometry() {
+  // Build a single feathered, arched coconut palm frond extending along +X (length ~4.7m)
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const segs = 12;
+  const len = 4.7;
+
+  const pushTri = (ax, ay, az, bx, by, bz, cx, cy, cz, ua, va, ub, vb, uc, vc) => {
+    positions.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+    const ux = bx - ax, uy = by - ay, uz = bz - az;
+    const vx = cx - ax, vy = cy - ay, vz = cz - az;
+    let nx = uy * vz - uz * vy;
+    let ny = uz * vx - ux * vz;
+    let nz = ux * vy - uy * vx;
+    const nl = Math.hypot(nx, ny, nz) || 1;
+    nx /= nl; ny /= nl; nz /= nl;
+    normals.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
+    uvs.push(ua, va, ub, vb, uc, vc);
+  };
+
+  for (let i = 0; i < segs; i++) {
+    const t0 = i / segs;
+    const t1 = (i + 1) / segs;
+    const x0 = t0 * len;
+    const x1 = t1 * len;
+    // Graceful upward arch then tropical droop at tip
+    const y0 = Math.sin(t0 * Math.PI * 0.78) * 0.95 - t0 * t0 * 1.45;
+    const y1 = Math.sin(t1 * Math.PI * 0.78) * 0.95 - t1 * t1 * 1.45;
+    const w0 = Math.sin(t0 * Math.PI) * 0.92 + 0.08;
+    const w1 = Math.sin(t1 * Math.PI) * 0.92 + 0.06;
+    const droop0 = w0 * 0.42;
+    const droop1 = w1 * 0.42;
+
+    // Central spine ribs (left & right pitched leaflets)
+    pushTri(x0, y0, 0, x1, y1, 0, x1, y1 - droop1, w1, t0, 0.5, t1, 0.5, t1, 1);
+    pushTri(x0, y0, 0, x1, y1 - droop1, w1, x0, y0 - droop0, w0, t0, 0.5, t1, 1, t0, 1);
+
+    pushTri(x0, y0, 0, x1, y1 - droop1, -w1, x1, y1, 0, t0, 0.5, t1, 0, t1, 0.5);
+    pushTri(x0, y0, 0, x0, y0 - droop0, -w0, x1, y1 - droop1, -w1, t0, 0.5, t0, 0, t1, 0);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  return geo;
+}
+
+function createCurvedPalmTrunkGeo(leanX) {
+  const geo = new THREE.CylinderGeometry(0.18, 0.42, 9.6, 8, 12);
+  geo.translate(0, 4.8, 0);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i);
+    const t = y / 9.6;
+    const bend = Math.sin(t * Math.PI * 0.65) * leanX * 0.95;
+    pos.setX(i, pos.getX(i) + bend);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function buildCoconutPalms(scene, colliders, swayingPalms, textures, windUniform) {
   const palmSpots = [
     [-26, -24], [-28, 12], [-26, 28], [26, -24], [28, 10], [-14, 34], [14, 34],
     [-46, -190], [-44, -145], [-20, -100], [-44, -64], [-44, 12], [-44, 78],
@@ -1873,48 +1952,63 @@ function buildCoconutPalms(scene, colliders, swayingPalms, textures) {
   ];
 
   const trunkMat = new THREE.MeshStandardMaterial({
-    color: '#a87d5c',
+    color: '#9c7355',
     map: textures ? textures.wood : null,
     roughness: 0.9
   });
-  const leafMat = new THREE.MeshStandardMaterial({ color: '#166534', roughness: 0.68, side: THREE.DoubleSide });
-  const nutMat = new THREE.MeshStandardMaterial({ color: '#3f6212', roughness: 0.6 });
+  const leafMat = new THREE.MeshStandardMaterial({
+    color: '#1e713c',
+    roughness: 0.64,
+    side: THREE.DoubleSide
+  });
+  // GPU vertex wind-sway shader on coconut fronds
+  leafMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWindTime = windUniform;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uWindTime;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        float frondReach = max(0.0, position.x) * 0.22;
+        float swayWave = sin(uWindTime * 1.9 + position.x * 1.15 + position.z * 0.9);
+        transformed.y += swayWave * frondReach * frondReach * 0.55;
+        transformed.z += cos(uWindTime * 1.45 + position.x * 0.8) * frondReach * 0.16;`
+      );
+  };
+
+  const nutMat = new THREE.MeshStandardMaterial({ color: '#3f6212', roughness: 0.58 });
+  const nutGeo = new THREE.SphereGeometry(0.22, 8, 8);
+  const trunkGeoA = createCurvedPalmTrunkGeo(0.75);
+  const trunkGeoB = createCurvedPalmTrunkGeo(-0.75);
+  const frondGeo = createCoconutFrondGeometry();
 
   palmSpots.forEach(([px, pz], idx) => {
     const palm = new THREE.Group();
     palm.position.set(px, 0, pz);
+    palm.rotation.y = (idx * 1.37) % (Math.PI * 2);
     const leanSign = idx % 2 === 0 ? 1 : -1;
 
-    // Curved 2-segment coconut palm trunk
-    const lowerTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.44, 5.2, 8), trunkMat);
-    lowerTrunk.position.y = 2.6;
-    lowerTrunk.rotation.z = leanSign * 0.04;
-    lowerTrunk.castShadow = true;
-    palm.add(lowerTrunk);
-
-    const upperTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.3, 4.8, 8), trunkMat);
-    upperTrunk.position.set(-leanSign * 0.38, 7.2, 0);
-    upperTrunk.rotation.z = leanSign * 0.11;
-    upperTrunk.castShadow = true;
-    palm.add(upperTrunk);
+    const trunk = new THREE.Mesh(leanSign > 0 ? trunkGeoA : trunkGeoB, trunkMat);
+    trunk.castShadow = true;
+    palm.add(trunk);
 
     const crown = new THREE.Group();
-    crown.position.set(-leanSign * 0.64, 9.5, 0);
+    crown.position.set(Math.sin(Math.PI * 0.65) * leanSign * 0.75 * 0.95, 9.5, 0);
 
     // Cluster of green coconuts beneath fronds
     for (let c = 0; c < 4; c++) {
       const ca = (c / 4) * Math.PI * 2;
-      const nut = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), nutMat);
+      const nut = new THREE.Mesh(nutGeo, nutMat);
       nut.position.set(Math.cos(ca) * 0.32, -0.32, Math.sin(ca) * 0.32);
       crown.add(nut);
     }
 
+    // 9 drooping feathered coconut fronds arranged in two staggered tiers
     for (let f = 0; f < 9; f++) {
-      const angle = (f / 9) * Math.PI * 2;
-      const frond = new THREE.Mesh(new THREE.ConeGeometry(0.68, 4.6, 5), leafMat);
-      frond.rotation.z = Math.PI * (0.35 + (f % 2) * 0.08);
+      const angle = (f / 9) * Math.PI * 2 + (f % 2) * 0.12;
+      const frond = new THREE.Mesh(frondGeo, leafMat);
       frond.rotation.y = angle;
-      frond.position.set(Math.cos(angle) * 1.85, -0.35, -Math.sin(angle) * 1.85);
+      frond.rotation.z = f % 2 === 0 ? 0.14 : -0.05;
       frond.castShadow = true;
       crown.add(frond);
     }

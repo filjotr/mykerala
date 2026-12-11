@@ -12,6 +12,7 @@ export const DEFAULT_AVATAR_CONFIG = {
   },
   skin: '#c6865c',
   hair: 'short',
+  hairColor: '#1a120e',
   accessories: []
 };
 
@@ -182,6 +183,12 @@ export const HAIR_STYLES = [
   { id: 'cap', icon: '🧢', nameEn: 'Cap', nameMl: 'തൊപ്പി' }
 ];
 
+export const HAIR_COLORS = [
+  { hex: '#1a120e', label: 'Black · കറുപ്പ്' },
+  { hex: '#4a2e1d', label: 'Brown · തവിട്ട്' },
+  { hex: '#9ca3af', label: 'Grey · നരച്ചത്' }
+];
+
 export const ACCESSORIES_CATALOG = [
   { id: 'thilakam', icon: '🔴', nameEn: 'Thilakam / Chandanam', nameMl: 'തിലകം / ചന്ദനം' },
   { id: 'mulla_poo', icon: '🌼', nameEn: 'Mulla Poo Garland', nameMl: 'മുല്ലപ്പൂ' },
@@ -205,16 +212,18 @@ export const EMOTES_CATALOG = [
 ];
 
 export function cloneAvatarConfig(cfg = DEFAULT_AVATAR_CONFIG) {
+  const src = cfg || DEFAULT_AVATAR_CONFIG;
   return {
-    outfit: cfg.outfit || DEFAULT_AVATAR_CONFIG.outfit,
+    outfit: src.outfit || DEFAULT_AVATAR_CONFIG.outfit,
     colors: {
-      top: cfg.colors?.top || DEFAULT_AVATAR_CONFIG.colors.top,
-      base: cfg.colors?.base || DEFAULT_AVATAR_CONFIG.colors.base,
-      border: cfg.colors?.border || DEFAULT_AVATAR_CONFIG.colors.border
+      top: src.colors?.top || DEFAULT_AVATAR_CONFIG.colors.top,
+      base: src.colors?.base || DEFAULT_AVATAR_CONFIG.colors.base,
+      border: src.colors?.border || DEFAULT_AVATAR_CONFIG.colors.border
     },
-    skin: cfg.skin || DEFAULT_AVATAR_CONFIG.skin,
-    hair: cfg.hair || DEFAULT_AVATAR_CONFIG.hair,
-    accessories: Array.isArray(cfg.accessories) ? [...cfg.accessories] : []
+    skin: src.skin || DEFAULT_AVATAR_CONFIG.skin,
+    hair: src.hair || DEFAULT_AVATAR_CONFIG.hair,
+    hairColor: src.hairColor || DEFAULT_AVATAR_CONFIG.hairColor,
+    accessories: Array.isArray(src.accessories) ? [...src.accessories] : []
   };
 }
 
